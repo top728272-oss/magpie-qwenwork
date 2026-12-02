@@ -18,7 +18,8 @@
     "opencode",
     "opencode-plugin",
     "magpie",
-    "qwenwork"
+    "qwenwork",
+    "magpie-plugin"
   ],
   "license": "MIT",
   "author": "top728272-oss",
