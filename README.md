@@ -4,7 +4,7 @@ A magpie provider plugin that makes **QwenWork** desktop subscription models ava
 agent as `qwenwork/<model>`. It adopts the signed-in QwenWork desktop app account, mints a MaaS
 access key from the gateway, and routes each model to the endpoint family it speaks.
 
-> Status: v0.4.0. 113 offline tests green (1 live-gated skip) on node 20/22/24 and bun. Live checks on
+> Status: v0.4.0. 119 offline tests green (1 live-gated skip) on node 20/22/24 and bun. Live checks on
 > 2026-11-27 passed for credential adoption, minting, chat streaming, tool calls, Anthropic Messages,
 > the quota card and the daily check-in hook; re-validated on 2026-12-25 against QwenWork 2.1.0
 > (adopt, mint, catalog, quota pass; model calls blocked mid-pass by the account's credit expiry).

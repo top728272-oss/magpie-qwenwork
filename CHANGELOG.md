@@ -1,15 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- Multiple accounts no longer share the local desktop session or minted keys. An adopt-mode account
-  only uses the disk session when it belongs to that account (matched by email or by the stored
-  token's claims), otherwise it uses its own stored token. Mints, the disk read cache, usage cache,
-  catalog cache and check-in state are keyed per account, so switching accounts in the QwenWork
-  desktop app no longer reflects another account's credits.
-
 ## 0.4.0 - 2026-12-25
 
 ### Added
@@ -30,6 +20,19 @@
 - Docs (`PROTOCOL.md`, `HANDOFF.md`, `README*`) updated for 2.1.0: headers, catalog table,
   gateway wallet endpoint now 200 on this deployment, and the 402/429 out-of-credits
   responses observed when the account's credits expire.
+- Provider icon replaced with the official QwenWork logo mark from the public qwenwork.ai website
+  (`icon.svg`, `ICON_DATA_URI` and `package.json` `magpie.icon`).
+
+### Fixed
+
+- Multiple accounts no longer share the local desktop session or minted keys. An adopt-mode account
+  only uses the disk session when it belongs to that account (matched by email or by the stored
+  token's claims), otherwise it uses its own stored token. Mints, the disk read cache, usage cache,
+  catalog cache and check-in state are keyed per account, so switching accounts in the QwenWork
+  desktop app no longer reflects another account's credits.
+- Re-authenticating an existing account with **Read the desktop app** adopts whichever account is
+  currently signed into the desktop app; the README now documents this and the paste-token
+  alternative.
 
 ## 0.3.1 - 2026-11-27
 
