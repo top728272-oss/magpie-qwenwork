@@ -27,3 +27,11 @@ export function accountIdFor({ email = "", token = "" } = {}) {
   if (raw) return `qwenwork:${sha256Hex(raw).slice(0, 12)}`;
   return "qwenwork:local";
 }
+
+export function accountCacheKey(settings = {}) {
+  return [
+    String(settings.mode ?? "").trim(),
+    String(settings.dataDir ?? "").trim(),
+    accountIdFor({ email: settings.email, token: settings.key }),
+  ].join("|");
+}

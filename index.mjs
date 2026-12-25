@@ -21,7 +21,11 @@ import { createLoader, sessionHeaders } from "./src/fetch.mjs";
 import { ICON_DATA_URI } from "./src/icon.mjs";
 import { resolveLang, t } from "./src/i18n.mjs";
 import { createMethods } from "./src/login.mjs";
-import { accountIdFor, resolveAccountSettings } from "./src/modes.mjs";
+import {
+  accountCacheKey,
+  accountIdFor,
+  resolveAccountSettings,
+} from "./src/modes.mjs";
 import { createSessionStore } from "./src/session.mjs";
 import {
   buildUsage,
@@ -90,7 +94,7 @@ export const QwenworkPlugin = async (input = {}, options = {}) => {
   });
 
   async function loadCatalog(settings, token, { force = false } = {}) {
-    const key = settings.gatewayOrigin;
+    const key = `${settings.gatewayOrigin}|${accountCacheKey(settings)}`;
     const hit = catalogCache.get(key);
     if (hit && !force && Date.now() - hit.at < CATALOG_TTL_MS) return hit.value;
     const value = await fetchCatalog(settings.gatewayOrigin, token, {
@@ -138,7 +142,7 @@ export const QwenworkPlugin = async (input = {}, options = {}) => {
   async function usage(getAuth) {
     const auth = await getAuth();
     const settings = resolveAccountSettings(auth, opts);
-    const key = accountIdFor({ email: settings.email, token: settings.key });
+    const key = accountCacheKey(settings);
 
     const cached = usageCache.get(key);
     if (cached && Date.now() - cached.at < cached.ttl) return cached.value;
@@ -184,7 +188,7 @@ export const QwenworkPlugin = async (input = {}, options = {}) => {
         breakdown,
         wallets,
         context,
-        mint: sessions.peek(),
+        mint: sessions.peek(settings),
         lang,
       });
       usageCache.set(key, { at: Date.now(), ttl: USAGE_TTL_OK_MS, value });
@@ -202,7 +206,7 @@ export const QwenworkPlugin = async (input = {}, options = {}) => {
   async function checkin(getAuth) {
     const auth = await getAuth();
     const settings = resolveAccountSettings(auth, opts);
-    const key = accountIdFor({ email: settings.email, token: settings.key });
+    const key = accountCacheKey(settings);
 
     if (checkinDead.has(key)) {
       return { outcome: "ineligible", message: t(lang, "checkinUnavailable") };

@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { QwenworkPlugin, resolveOptions, _internal } from "../index.mjs";
 import {
   catalogEntry,
   catalogPayload,
   jsonResponse,
+  makeJwt,
   mintResponse,
 } from "./helpers.mjs";
 
@@ -266,6 +269,172 @@ test("usage renders wallet bucket windows with their real expiry", async () => {
     assert.equal(usage.windows[1].aside, true);
     assert.equal(usage.windows[2].name, "Credits");
     assert.equal(usage.windows[2].display, "699.97 credits remaining");
+  } finally {
+    restore.mock.restore();
+  }
+});
+
+test("two accounts keep separate mints, model calls, usage and mint meters", async () => {
+  const alphaToken = makeJwt({ email: "alpha@example.com", sub: "user-a" });
+  const betaToken = makeJwt({ email: "beta@example.com", sub: "user-b" });
+  const mintedByToken = new Map([
+    [alphaToken, "minted-key-a"],
+    [betaToken, "minted-key-b"],
+  ]);
+  const mintExpiry = new Map([
+    [alphaToken, Date.now() + 7_200_000],
+    [betaToken, Date.now() + 3_600_000],
+  ]);
+  const modelCalls = [];
+  const restore = stubFetch((url, init) => {
+    const headers = new Headers(init.headers);
+    const bearer = (headers.get("authorization") ?? "").replace(
+      /^Bearer\s+/i,
+      "",
+    );
+    if (url.endsWith("/api/desktop-sessions")) {
+      const key = mintedByToken.get(bearer);
+      if (!key) return jsonResponse({ error: "unauthorized" }, { status: 401 });
+      return mintResponse({
+        accessKey: key,
+        expiresAtMs: mintExpiry.get(bearer),
+      });
+    }
+    if (url.includes("/chat/completions")) {
+      modelCalls.push({ bearer, body: init.body });
+      return jsonResponse({ ok: true });
+    }
+    if (url.endsWith("/api/v1/adapter/user/balance")) {
+      if (bearer === alphaToken)
+        return jsonResponse({
+          code: "ok",
+          data: { balance: 700, freeze_credit: 0 },
+        });
+      if (bearer === betaToken)
+        return jsonResponse({
+          code: "ok",
+          data: { balance: 0, freeze_credit: 0 },
+        });
+      return jsonResponse({ error: "unauthorized" }, { status: 401 });
+    }
+    if (url.endsWith("/api/v2/quota/usage"))
+      return jsonResponse({
+        user_quota: null,
+        add_on_quota: null,
+        expires_at: 0,
+      });
+    if (url.includes("/user/v2/wallets"))
+      return new Response("", { status: 404 });
+    if (url.includes("account-context")) {
+      if (bearer === alphaToken)
+        return jsonResponse({
+          code: "ok",
+          data: {
+            user: { email: "alpha@example.com" },
+            plan: { name: "Free", next_refresh_date: null },
+            quota: { remaining: 700 },
+          },
+        });
+      if (bearer === betaToken)
+        return jsonResponse({
+          code: "ok",
+          data: {
+            user: { email: "beta@example.com" },
+            plan: { name: "Free", next_refresh_date: null },
+            quota: { remaining: 0 },
+          },
+        });
+      return jsonResponse({ error: "unauthorized" }, { status: 401 });
+    }
+    return jsonResponse({ error: `unexpected ${url}` }, { status: 500 });
+  });
+  const emptyDir = join(tmpdir(), `magpie-qwenwork-two-accounts-${Date.now()}`);
+  try {
+    const hooks = await QwenworkPlugin({}, { lang: "en", dataDir: emptyDir });
+    const authA = {
+      type: "api",
+      key: alphaToken,
+      metadata: { mode: "adopt", email: "alpha@example.com", plan: "Free" },
+    };
+    const authB = {
+      type: "api",
+      key: betaToken,
+      metadata: { mode: "adopt", email: "beta@example.com", plan: "Free" },
+    };
+    const getAuthA = async () => authA;
+    const getAuthB = async () => authB;
+    const loaderA = await hooks.auth.loader(getAuthA);
+    const loaderB = await hooks.auth.loader(getAuthB);
+    const request = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "glm-5.3", messages: [] }),
+    };
+
+    const resA = await loaderA.fetch(
+      "https://gateway.qwenwork.ai/v1/chat/completions",
+      request,
+    );
+    const resB = await loaderB.fetch(
+      "https://gateway.qwenwork.ai/v1/chat/completions",
+      request,
+    );
+    assert.equal(resA.status, 200);
+    assert.equal(resB.status, 200);
+    assert.equal(modelCalls.length, 2);
+    assert.equal(modelCalls[0].bearer, "minted-key-a");
+    assert.equal(modelCalls[1].bearer, "minted-key-b");
+
+    const usageA = await hooks.auth.usage(getAuthA);
+    const usageB = await hooks.auth.usage(getAuthB);
+    assert.equal(usageA.user, "alpha@example.com");
+    assert.equal(usageB.user, "beta@example.com");
+    assert.equal(usageA.balance, 700);
+    assert.equal(usageB.balance, 0);
+    const meterA = usageA.windows.find((w) => w.name === "MaaS access key");
+    const meterB = usageB.windows.find((w) => w.name === "MaaS access key");
+    assert.equal(
+      meterA.resetsAt,
+      new Date(mintExpiry.get(alphaToken)).toISOString(),
+    );
+    assert.equal(
+      meterB.resetsAt,
+      new Date(mintExpiry.get(betaToken)).toISOString(),
+    );
+
+    const artifactPath = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "artifacts",
+      "multi-account-isolation.json",
+    );
+    mkdirSync(dirname(artifactPath), { recursive: true });
+    writeFileSync(
+      artifactPath,
+      JSON.stringify(
+        {
+          scenario: "two adopt accounts sharing one plugin instance",
+          modelCalls: modelCalls.map((call) => ({
+            bearer: call.bearer,
+            model: JSON.parse(call.body).model,
+          })),
+          accounts: [
+            {
+              email: usageA.user,
+              balance: usageA.balance,
+              mintResetsAt: meterA.resetsAt,
+            },
+            {
+              email: usageB.user,
+              balance: usageB.balance,
+              mintResetsAt: meterB.resetsAt,
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
   } finally {
     restore.mock.restore();
   }

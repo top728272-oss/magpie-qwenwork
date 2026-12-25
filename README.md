@@ -49,10 +49,25 @@ In the app: **Plugins -> Add plugin** -> paste the folder path or package name.
 | **Paste a session token** | the session token from `auth-v2.dat`    | validates the token by minting a MaaS key (costs no credits); useful for non-standard installs                                                          |
 
 The adopted session is reread from disk on every mint, so as long as the desktop app keeps
-`auth-v2.dat` fresh the plugin keeps working without re-login. A disk session is trusted while it
-has more than 5 minutes of validity left; adoption during sign-in requires 2 minutes, so a dying
-session always gets re-verified by a fresh mint. Nothing is ever written to QwenWork
-files, and the refresh-token flow is never called (the app owns it).
+`auth-v2.dat` fresh the plugin keeps working without re-login. A disk session is only used for the
+Magpie account it belongs to (matched by email, or by the stored token's claims when metadata has no
+email); when the desktop app is signed into another account, the account falls back to the token
+captured at its own sign-in. Mints, usage, catalog and check-in state are kept per account. The
+desktop app holds one signed-in account at a time, so to add another account sign into it in the
+desktop app first, then add it in Magpie. A disk session is trusted while it has more than 5 minutes
+of validity left; adoption during sign-in requires 2 minutes, so a dying session always gets
+re-verified by a fresh mint. Nothing is ever written to QwenWork files, and the refresh-token flow is
+never called (the app owns it).
+
+**Re-authenticating an existing account:** the **Read the desktop app** method always adopts
+whichever account is currently signed into the desktop app. If you click "Sign in again" on a
+Magpie account while the desktop app is signed into a different account, the plugin adopts that
+other account and the host replaces the Magpie account's stored key and metadata with it, so both
+Magpie accounts point to the same QwenWork account. Before re-authenticating an existing account,
+switch the desktop app to that account first, or use **Paste a session token** for that account.
+Cache expiry on its own is safe: each account refreshes with its own stored token and ignores a
+desktop session that belongs to another account; only the sign-in flow adopts the current desktop
+account.
 
 ## Daily check-in
 

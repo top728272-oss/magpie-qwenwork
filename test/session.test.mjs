@@ -327,3 +327,210 @@ test("sessionToken honors the file cache ttl without re-reading", async () => {
   await sessions.sessionToken(settings, { force: true });
   assert.equal(reads, 2);
 });
+
+function makeDiskStore({ diskRef, fetchImpl, now = () => NOW }) {
+  return createSessionStore({
+    options: { gatewayOrigin: GATEWAY, lang: "en" },
+    deps: {
+      fetchImpl: fetchImpl ?? fakeFetch(() => mintResponse()),
+      now,
+      readDoc: async () => {
+        const doc = diskRef.doc;
+        if (!doc) return { ok: false, tried: [`${DIR}/auth-v2.dat`] };
+        return {
+          ok: true,
+          path: `${DIR}/auth-v2.dat`,
+          doc,
+          state: {
+            token: doc.token,
+            expiresAt: Date.parse(doc.expiresAt),
+            email: doc.user?.email ?? "",
+            userId: doc.user?.id ?? "",
+            plan: doc.user?.planName ?? "",
+            authRealm: "standard",
+            identityVersion: doc.identityVersion ?? 0,
+          },
+        };
+      },
+      env: {},
+      home: "/h",
+    },
+  });
+}
+
+test("sessionToken keeps each adopt account on its own token when the disk session belongs to another account", async () => {
+  const exp = Math.floor(NOW / 1000) + 3600;
+  const alphaToken = makeJwt({
+    email: "alpha@example.com",
+    sub: "user-a",
+    exp,
+  });
+  const betaToken = makeJwt({ email: "beta@example.com", sub: "user-b", exp });
+  const alphaRefresh = makeJwt({
+    email: "alpha@example.com",
+    sub: "user-a",
+    exp,
+  });
+  const expiresAt = new Date(NOW + 3600_000).toISOString();
+  const diskRef = {
+    doc: makeAuthDoc({
+      token: betaToken,
+      email: "beta@example.com",
+      expiresAt,
+    }),
+  };
+  const sessions = makeDiskStore({ diskRef });
+  const settingsA = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: alphaToken,
+    email: "alpha@example.com",
+    plan: "Free",
+  };
+  const settingsB = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: betaToken,
+    email: "beta@example.com",
+    plan: "Free",
+  };
+
+  const fromA = await sessions.sessionToken(settingsA);
+  assert.equal(fromA.token, alphaToken);
+  assert.equal(fromA.source, "stored");
+  const fromB = await sessions.sessionToken(settingsB);
+  assert.equal(fromB.token, betaToken);
+  assert.equal(fromB.source, "adopt");
+
+  diskRef.doc = makeAuthDoc({
+    token: alphaRefresh,
+    email: "alpha@example.com",
+    expiresAt,
+  });
+  const refreshedA = await sessions.sessionToken(settingsA, { force: true });
+  assert.equal(refreshedA.token, alphaRefresh);
+  assert.equal(refreshedA.source, "adopt");
+  const fallbackB = await sessions.sessionToken(settingsB, { force: true });
+  assert.equal(fallbackB.token, betaToken);
+  assert.equal(fallbackB.source, "stored");
+});
+
+test("sessionToken matches the disk account by token claims when metadata has no email", async () => {
+  const exp = Math.floor(NOW / 1000) + 3600;
+  const alphaToken = makeJwt({
+    email: "alpha@example.com",
+    sub: "user-a",
+    exp,
+  });
+  const betaToken = makeJwt({ email: "beta@example.com", sub: "user-b", exp });
+  const expiresAt = new Date(NOW + 3600_000).toISOString();
+  const diskRef = {
+    doc: makeAuthDoc({
+      token: betaToken,
+      email: "beta@example.com",
+      expiresAt,
+    }),
+  };
+  const sessions = makeDiskStore({ diskRef });
+  const settings = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: alphaToken,
+    email: "",
+    plan: "",
+  };
+
+  const mismatch = await sessions.sessionToken(settings);
+  assert.equal(mismatch.token, alphaToken);
+  assert.equal(mismatch.source, "stored");
+
+  diskRef.doc = makeAuthDoc({
+    token: alphaToken,
+    email: "alpha@example.com",
+    expiresAt,
+  });
+  const match = await sessions.sessionToken(settings, { force: true });
+  assert.equal(match.token, alphaToken);
+  assert.equal(match.source, "adopt");
+});
+
+test("ensureFreshAccessKey and peek keep per-account mints separate", async () => {
+  const alphaToken = makeJwt({ email: "alpha@example.com", sub: "user-a" });
+  const betaToken = makeJwt({ email: "beta@example.com", sub: "user-b" });
+  const fetchImpl = fakeFetch((url, init) => {
+    const bearer = new Headers(init.headers).get("authorization");
+    if (bearer === `Bearer ${alphaToken}`)
+      return mintResponse({ accessKey: "key-a", expiresAtMs: NOW + 7_200_000 });
+    if (bearer === `Bearer ${betaToken}`)
+      return mintResponse({ accessKey: "key-b", expiresAtMs: NOW + 3_600_000 });
+    return jsonResponse({ error: "unauthorized" }, { status: 401 });
+  });
+  const sessions = makeDiskStore({ diskRef: { doc: null }, fetchImpl });
+  const settingsA = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: alphaToken,
+    email: "alpha@example.com",
+    plan: "Free",
+  };
+  const settingsB = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: betaToken,
+    email: "beta@example.com",
+    plan: "Free",
+  };
+
+  const firstA = await sessions.ensureFreshAccessKey(settingsA);
+  const firstB = await sessions.ensureFreshAccessKey(settingsB);
+  const secondA = await sessions.ensureFreshAccessKey(settingsA);
+  assert.equal(firstA.accessKey, "key-a");
+  assert.equal(firstB.accessKey, "key-b");
+  assert.equal(secondA.accessKey, "key-a");
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.equal(sessions.peek(settingsA).accessKey, "key-a");
+  assert.equal(sessions.peek(settingsB).accessKey, "key-b");
+  assert.equal(sessions.peek(settingsA).expiresAtMs, NOW + 7_200_000);
+});
+
+test("concurrent ensure calls for different accounts do not share one mint", async () => {
+  const alphaToken = makeJwt({ email: "alpha@example.com", sub: "user-a" });
+  const betaToken = makeJwt({ email: "beta@example.com", sub: "user-b" });
+  const fetchImpl = fakeFetch(async (url, init) => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const bearer = new Headers(init.headers).get("authorization");
+    if (bearer === `Bearer ${alphaToken}`)
+      return mintResponse({ accessKey: "key-a" });
+    return mintResponse({ accessKey: "key-b" });
+  });
+  const sessions = makeDiskStore({ diskRef: { doc: null }, fetchImpl });
+  const settingsA = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: alphaToken,
+    email: "alpha@example.com",
+    plan: "Free",
+  };
+  const settingsB = {
+    mode: "adopt",
+    gatewayOrigin: GATEWAY,
+    dataDir: DIR,
+    key: betaToken,
+    email: "beta@example.com",
+    plan: "Free",
+  };
+
+  const [a, b] = await Promise.all([
+    sessions.ensureFreshAccessKey(settingsA),
+    sessions.ensureFreshAccessKey(settingsB),
+  ]);
+  assert.equal(a.accessKey, "key-a");
+  assert.equal(b.accessKey, "key-b");
+  assert.equal(fetchImpl.calls.length, 2);
+});
