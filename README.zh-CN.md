@@ -3,8 +3,9 @@
 一个 magpie provider 插件，把 **QwenWork** 桌面端订阅模型以 `qwenwork/<model>` 的形式提供给每个
 agent。插件读取本机已登录的 QwenWork 桌面账号，向网关铸造 MaaS 访问密钥，并按模型自动选择端点。
 
-> 状态：v0.3.0。110 个离线测试在 node 20/22/24 和 bun 上全部通过。2026-11-27 的实机验证覆盖了凭据
-> 读取、密钥铸造、流式对话、工具调用、Anthropic Messages、额度卡片和每日签到钩子。
+> 状态：v0.4.0。113 个离线测试在 node 20/22/24 和 bun 上全部通过（1 个需实网的用例跳过）。2026-11-27 的实机验证覆盖了凭据
+> 读取、密钥铸造、流式对话、工具调用、Anthropic Messages、额度卡片和每日签到钩子；2026-12-25 针对
+> QwenWork 2.1.0 重新验证了凭据读取、铸造、目录和额度（模型调用因账号积分到期在中途受阻）。
 
 ## 模型
 
@@ -15,6 +16,7 @@ agent。插件读取本机已登录的 QwenWork 桌面账号，向网关铸造 M
 | `gpt-6.1-sol`        | openai chat-completions | 1x       | `@ai-sdk/openai-compatible` |
 | `qwen4-max`          | anthropic messages      | 1.4x     | `@ai-sdk/anthropic`         |
 | `qwen3.8-max`        | openai chat-completions | 1.9x     | `@ai-sdk/openai-compatible` |
+| `minimax-m4`         | anthropic messages      | 0.72x    | `@ai-sdk/anthropic`         |
 | `deepseek-flash`     | openai chat-completions | 0.2x     | `@ai-sdk/openai-compatible` |
 | `glm-5.3-flash`      | openai chat-completions | 0.2x     | `@ai-sdk/openai-compatible` |
 | `kimi-k3.1-pro`      | openai chat-completions | 2.6x     | `@ai-sdk/openai-compatible` |
@@ -22,7 +24,7 @@ agent。插件读取本机已登录的 QwenWork 桌面账号，向网关铸造 M
 
 在线目录来自 `GET /api/desktop/chat-modes`（60 秒缓存）。目录里存在跨档位的重复 key（标准档 +
 前沿档）；插件按服务端顺序保留每个 key 的第一个 `enable` 条目，与账号的档位默认一致。内置
-2026-11-27 快照作为未登录或目录故障时的回退，并标记 `magpie.fellBack`。
+2026-12-25 快照（QwenWork 2.1.0，10 个去重模型，含 `minimax-m4`）作为未登录或目录故障时的回退，并标记 `magpie.fellBack`。
 
 ## 安装
 

@@ -4,9 +4,10 @@ A magpie provider plugin that makes **QwenWork** desktop subscription models ava
 agent as `qwenwork/<model>`. It adopts the signed-in QwenWork desktop app account, mints a MaaS
 access key from the gateway, and routes each model to the endpoint family it speaks.
 
-> Status: v0.3.0. 110 offline tests green on node 20/22/24 and bun. Live checks on 2026-11-27 passed
-> for credential adoption, minting, chat streaming, tool calls, Anthropic Messages, the quota card
-> and the daily check-in hook.
+> Status: v0.4.0. 113 offline tests green (1 live-gated skip) on node 20/22/24 and bun. Live checks on
+> 2026-11-27 passed for credential adoption, minting, chat streaming, tool calls, Anthropic Messages,
+> the quota card and the daily check-in hook; re-validated on 2026-12-25 against QwenWork 2.1.0
+> (adopt, mint, catalog, quota pass; model calls blocked mid-pass by the account's credit expiry).
 
 ## Models
 
@@ -17,6 +18,7 @@ access key from the gateway, and routes each model to the endpoint family it spe
 | `gpt-6.1-sol`        | openai chat-completions | 1x      | `@ai-sdk/openai-compatible` |
 | `qwen4-max`          | anthropic messages      | 1.4x    | `@ai-sdk/anthropic`         |
 | `qwen3.8-max`        | openai chat-completions | 1.9x    | `@ai-sdk/openai-compatible` |
+| `minimax-m4`         | anthropic messages      | 0.72x   | `@ai-sdk/anthropic`         |
 | `deepseek-flash`     | openai chat-completions | 0.2x    | `@ai-sdk/openai-compatible` |
 | `glm-5.3-flash`      | openai chat-completions | 0.2x    | `@ai-sdk/openai-compatible` |
 | `kimi-k3.1-pro`      | openai chat-completions | 2.6x    | `@ai-sdk/openai-compatible` |
@@ -24,9 +26,9 @@ access key from the gateway, and routes each model to the endpoint family it spe
 
 The live catalog comes from `GET /api/desktop/chat-modes` (60 second cache). The catalog contains
 duplicate keys across tiers (standard + frontier); the plugin keeps the first enabled entry per key
-in server order, which matches the account's tier defaults. A 2026-11-27 snapshot is built in as a
-fallback for the signed-out state and for catalog outages, stamped with the
-`magpie.fellBack` marker.
+in server order, which matches the account's tier defaults. A 2026-12-25 snapshot (QwenWork 2.1.0,
+10 unique models incl. `minimax-m4`) is built in as a fallback for the signed-out state and for
+catalog outages, stamped with the `magpie.fellBack` marker.
 
 ## Install
 

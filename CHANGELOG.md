@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 - 2026-12-25
+
+### Added
+
+- QwenWork 2.1.0 support (`2.1.0-26120204`): desktop headers now send
+  `User-Agent: qoderwork/2.1.0`, `X-QwenWork-Version: 2.1.0`,
+  `X-QwenWork-Release-Version: 2.1.0-26120204`, `X-QwenWork-Build: 26120204`.
+  The 2.1.0 gateway still accepts the 2.0.1 header set, so existing installs keep working
+  until they pick up this release.
+- Fallback snapshot refreshed to 2026-12-25 with the new `minimax-m4` catalog entry
+  (Anthropic messages, 0.72x credits, 500K context, reasoning, no vision). The live catalog
+  now serves 12 entries / 10 unique keys; unknown fields (`thinking_policy`, `promotion`,
+  `badges`) are ignored by the normalizer as before.
+
+### Changed
+
+- `VERSION` aligned with `package.json` at 0.4.0.
+- Docs (`PROTOCOL.md`, `HANDOFF.md`, `README*`) updated for 2.1.0: headers, catalog table,
+  gateway wallet endpoint now 200 on this deployment, and the 402/429 out-of-credits
+  responses observed when the account's credits expire.
+
 ## 0.3.1 - 2026-11-27
 
 ### Fixed

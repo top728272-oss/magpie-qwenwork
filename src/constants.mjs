@@ -1,5 +1,5 @@
 export const PROVIDER = "qwenwork";
-export const VERSION = "0.3.1";
+export const VERSION = "0.4.0";
 
 export const GATEWAY = "https://gateway.qwenwork.ai";
 export const WEB_ORIGIN = "https://qwenwork.ai";
@@ -14,10 +14,10 @@ export const WALLETS_V1_PATH = "/user/wallets";
 export const WALLETS_V2_PATH = "/user/v2/wallets";
 export const CLAIM_PATH = "/api/v1/adapter/user/daily-credit-notice/claim";
 
-export const DESKTOP_USER_AGENT = "qoderwork/2.0.1";
-export const DESKTOP_VERSION = "2.0.1";
-export const DESKTOP_RELEASE = "2.0.1-26112601";
-export const DESKTOP_BUILD = "26112601";
+export const DESKTOP_USER_AGENT = "qoderwork/2.1.0";
+export const DESKTOP_VERSION = "2.1.0";
+export const DESKTOP_RELEASE = "2.1.0-26120204";
+export const DESKTOP_BUILD = "26120204";
 export const DESKTOP_PLATFORM = "win32";
 export const DESKTOP_ARCH = "x64";
 export const DESKTOP_CHANNEL = "stable";
@@ -58,7 +58,7 @@ export const NPM_ANTHROPIC = "@ai-sdk/anthropic";
 export const MODE_ADOPT = "adopt";
 export const MODE_PASTE = "paste";
 
-export const FALLBACK_SNAPSHOT_DATE = "2026-11-27";
+export const FALLBACK_SNAPSHOT_DATE = "2026-12-25";
 
 export const DEFAULT_OPTIONS = {
   gatewayOrigin: GATEWAY,
@@ -128,6 +128,18 @@ export const FALLBACK_MODELS = [
     reasoning: true,
     vl: true,
     maxInputTokens: 1_000_000,
+  },
+  {
+    key: "minimax-m4",
+    name: "MiniMax-M4",
+    description: "Built for real-time chat, complex agents, and heavy coding",
+    format: FORMAT_ANTHROPIC,
+    priceFactor: 0.72,
+    isDefault: false,
+    frontier: true,
+    reasoning: true,
+    vl: false,
+    maxInputTokens: 500_000,
   },
   {
     key: "deepseek-flash",

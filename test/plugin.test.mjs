@@ -112,7 +112,7 @@ test("config declares the provider without overwriting user config", async () =>
   assert.equal(cfg.provider.qwenwork.api, "https://api1.qwenwork.ai/v1");
   assert.equal(cfg.provider.qwenwork.npm, "@ai-sdk/openai-compatible");
   assert.equal(cfg.provider.qwenwork.name, "QwenWork");
-  assert.equal(Object.keys(cfg.provider.qwenwork.models).length, 9);
+  assert.equal(Object.keys(cfg.provider.qwenwork.models).length, 10);
 
   const existing = { provider: { qwenwork: { name: "Mine" } } };
   await hooks.config(existing);
@@ -122,7 +122,7 @@ test("config declares the provider without overwriting user config", async () =>
 test("models without an account returns the fallback catalog", async () => {
   const hooks = await QwenworkPlugin({}, {});
   const models = await hooks.provider.models({ models: {} }, {});
-  assert.equal(Object.keys(models).length, 9);
+  assert.equal(Object.keys(models).length, 10);
   assert.equal(models[Symbol.for("magpie.fellBack")], undefined);
   assert.equal(models["qwen4-max"].provider.npm, "@ai-sdk/anthropic");
   assert.equal(models["glm-5.3"].provider.npm, "@ai-sdk/openai-compatible");
@@ -179,7 +179,7 @@ test("models falls back with the fellBack marker when the catalog fails", async 
       metadata: { mode: "paste", email: "", plan: "" },
     };
     const models = await hooks.provider.models({ models: {} }, { auth });
-    assert.equal(Object.keys(models).length, 9);
+    assert.equal(Object.keys(models).length, 10);
     assert.equal(models[Symbol.for("magpie.fellBack")], true);
   } finally {
     restore.mock.restore();
@@ -437,6 +437,6 @@ test("the internal test bag exposes the expected names", () => {
   ]) {
     assert.notEqual(_internal[name], undefined, name);
   }
-  assert.equal(_internal.FALLBACK_SNAPSHOT_DATE, "2026-11-27");
-  assert.equal(_internal.VERSION, "0.3.1");
+  assert.equal(_internal.FALLBACK_SNAPSHOT_DATE, "2026-12-25");
+  assert.equal(_internal.VERSION, "0.4.0");
 });

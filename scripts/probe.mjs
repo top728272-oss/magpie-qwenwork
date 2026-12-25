@@ -9,7 +9,7 @@ import {
   parseCreditBreakdown,
   fetchQuotaUsage,
 } from "../src/usage.mjs";
-import { GATEWAY } from "../src/constants.mjs";
+import { FALLBACK_SNAPSHOT_DATE, GATEWAY } from "../src/constants.mjs";
 
 const argv = process.argv.slice(2);
 
@@ -56,8 +56,9 @@ try {
   const anthropic = Object.values(fallback).filter(
     (model) => model.provider?.npm === "@ai-sdk/anthropic",
   ).length;
+  const fallbackCount = Object.keys(fallback).length;
   console.log(
-    `  fallback catalog: 9 models (${9 - anthropic} openai, ${anthropic} anthropic) (snapshot 2026-11-27)`,
+    `  fallback catalog: ${fallbackCount} models (${fallbackCount - anthropic} openai, ${anthropic} anthropic) (snapshot ${FALLBACK_SNAPSHOT_DATE})`,
   );
   console.log("");
   console.log("  id                      sdk");

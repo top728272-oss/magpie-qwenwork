@@ -160,11 +160,13 @@ test("filterByKeys applies the allowModelKeys filter", () => {
 
 test("fallbackModels matches the measured snapshot", () => {
   const models = fallbackModels({});
-  assert.equal(Object.keys(models).length, 9);
+  assert.equal(Object.keys(models).length, 10);
   assert.equal(models["qwen3.8-flash"].name, "Standard");
   assert.equal(models["glm-5.3"].name, "Pro");
   assert.equal(models["qwen4-max"].provider.npm, NPM_ANTHROPIC);
   assert.equal(models["minimax-m3.1-flash"].provider.npm, NPM_ANTHROPIC);
+  assert.equal(models["minimax-m4"].provider.npm, NPM_ANTHROPIC);
+  assert.equal(models["minimax-m4"].limit.context, 500000);
   assert.equal(models["kimi-k3.1-pro"].limit.context, 1000000);
   assert.equal(
     models["glm-5.3-flash"].modalities.input.includes("image"),
