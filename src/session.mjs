@@ -12,7 +12,8 @@ import {
 import { readAuthDocument } from "./credentials.mjs";
 import { HttpError, desktopHeaders, fetchJson } from "./http.mjs";
 import { resolveLang, t } from "./i18n.mjs";
-import { isFresh, toNumber, trimSlash } from "./util.mjs";
+import { accountCacheKey } from "./modes.mjs";
+import { isFresh, toNumber, tokenClaims, trimSlash } from "./util.mjs";
 
 export function mintUrl(origin) {
   return `${trimSlash(origin || GATEWAY)}${MINT_PATH}`;
@@ -46,6 +47,30 @@ export function unsupportedError(lang = "zh") {
   return err;
 }
 
+function normalized(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
+
+function accountIdentity(settings) {
+  const claims = tokenClaims(settings.key);
+  return {
+    email: normalized(settings.email || claims?.email),
+    subject: String(claims?.subject ?? "").trim(),
+  };
+}
+
+function diskMatchesAccount(state, settings) {
+  const wanted = accountIdentity(settings);
+  const claims = tokenClaims(state.token);
+  const diskEmail = normalized(state.email || claims?.email);
+  const diskSubject = String(state.userId || claims?.subject || "").trim();
+  if (wanted.email) return wanted.email === diskEmail;
+  if (wanted.subject) return wanted.subject === diskSubject;
+  return true;
+}
+
 export function createSessionStore({ options = {}, deps = {} } = {}) {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   const now = deps.now ?? (() => Date.now());
@@ -53,19 +78,21 @@ export function createSessionStore({ options = {}, deps = {} } = {}) {
   const onMint = deps.onMint;
   const lang = resolveLang(options);
 
-  let cached = null;
-  let inflight = null;
-  let docCache = null;
+  const mints = new Map();
+  const inflights = new Map();
+  const docs = new Map();
 
   async function readState(settings, { force = false } = {}) {
-    if (!force && docCache && now() - docCache.at < FILE_CACHE_TTL_MS)
-      return docCache.value;
+    const key = accountCacheKey(settings);
+    const cached = docs.get(key);
+    if (!force && cached && now() - cached.at < FILE_CACHE_TTL_MS)
+      return cached.value;
     const value = await readDoc({
       explicitDir: settings.dataDir,
       env: deps.env ?? process.env,
       home: deps.home,
     });
-    docCache = { at: now(), value };
+    docs.set(key, { at: now(), value });
     return value;
   }
 
@@ -95,7 +122,8 @@ export function createSessionStore({ options = {}, deps = {} } = {}) {
     }
     if (
       found.ok &&
-      isFresh(found.state.expiresAt, SESSION_FRESH_MARGIN_MS, now())
+      isFresh(found.state.expiresAt, SESSION_FRESH_MARGIN_MS, now()) &&
+      diskMatchesAccount(found.state, settings)
     ) {
       return {
         token: found.state.token,
@@ -114,7 +142,8 @@ export function createSessionStore({ options = {}, deps = {} } = {}) {
         source: "stored",
       };
     }
-    throw signInError(lang, found);
+    const failure = found.ok ? { ...found, reason: "account-mismatch" } : found;
+    throw signInError(lang, failure);
   }
 
   async function mint(settings) {
@@ -146,18 +175,22 @@ export function createSessionStore({ options = {}, deps = {} } = {}) {
   }
 
   async function ensureFreshAccessKey(settings, { force = false } = {}) {
+    const key = accountCacheKey(settings);
+    const cached = mints.get(key);
     if (
       !force &&
       cached &&
       isFresh(cached.expiresAtMs, REFRESH_BEFORE_MS, now())
     )
       return cached;
-    if (inflight) return inflight;
+    const pending = inflights.get(key);
+    if (pending) return pending;
 
-    const task = (async () => {
+    let task;
+    task = (async () => {
       try {
         const value = await mint(settings);
-        cached = value;
+        mints.set(key, value);
         try {
           onMint?.({
             baseUrl: value.baseUrl,
@@ -175,22 +208,30 @@ export function createSessionStore({ options = {}, deps = {} } = {}) {
           throw expiredError(lang);
         throw err;
       } finally {
-        inflight = null;
+        if (inflights.get(key) === task) inflights.delete(key);
       }
     })();
 
-    inflight = task;
+    inflights.set(key, task);
     return task;
   }
 
-  function peek() {
-    return cached && isFresh(cached.expiresAtMs, 0, now()) ? cached : null;
+  function peek(settings) {
+    if (settings) {
+      const cached = mints.get(accountCacheKey(settings));
+      return cached && isFresh(cached.expiresAtMs, 0, now()) ? cached : null;
+    }
+    let found = null;
+    for (const value of mints.values()) {
+      if (isFresh(value.expiresAtMs, 0, now())) found = value;
+    }
+    return found;
   }
 
   function clear() {
-    cached = null;
-    inflight = null;
-    docCache = null;
+    mints.clear();
+    inflights.clear();
+    docs.clear();
   }
 
   return { sessionToken, ensureFreshAccessKey, peek, clear };

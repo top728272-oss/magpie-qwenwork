@@ -11,7 +11,7 @@ import {
   HOME_ENV_NAME,
   LOCAL_STATE_FILE,
 } from "./constants.mjs";
-import { parseTimestamp, toNumber } from "./util.mjs";
+import { parseTimestamp, toNumber, tokenClaims } from "./util.mjs";
 
 const DPAPI_PREFIX = "DPAPI";
 const POWERSHELL_SCRIPT =
@@ -271,10 +271,12 @@ export { parseTimestamp };
 export function sessionStateOf(doc) {
   const user = doc?.user && typeof doc.user === "object" ? doc.user : {};
   const token = String(doc?.token ?? doc?.accessToken ?? "").trim();
+  const claims = tokenClaims(token);
   return {
     token,
     expiresAt: parseTimestamp(doc?.expiresAt),
-    email: String(user.email ?? "").trim(),
+    email: String(user.email || claims?.email || "").trim(),
+    userId: String(user.id || claims?.subject || "").trim(),
     plan: String(user.planName ?? user.tier ?? "").trim(),
     authRealm: String(doc?.authRealm ?? "").trim(),
     identityVersion: toNumber(doc?.identityVersion, 0),

@@ -20,6 +20,7 @@ import {
 import {
   makeAuthDoc,
   makeEncryptedBlob,
+  makeJwt,
   makeLocalState,
   memIo,
 } from "./helpers.mjs";
@@ -86,6 +87,17 @@ test("sessionStateOf maps the auth document fields", () => {
 
   const tierOnly = sessionStateOf({ token: "x", user: { tier: "Pro" } });
   assert.equal(tierOnly.plan, "Pro");
+});
+
+test("sessionStateOf carries the user id and falls back to token email claims", () => {
+  const token = makeJwt({ email: "claims@example.com", sub: "user-9" });
+  const claimsOnly = sessionStateOf({ token });
+  assert.equal(claimsOnly.email, "claims@example.com");
+  assert.equal(claimsOnly.userId, "user-9");
+
+  const doc = sessionStateOf(makeAuthDoc({ email: "doc@example.com" }));
+  assert.equal(doc.email, "doc@example.com");
+  assert.equal(doc.userId, "u-1");
 });
 
 test("readAuthDocument decrypts auth-v2.dat with an injected unprotect", async () => {

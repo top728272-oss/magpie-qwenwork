@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Multiple accounts no longer share the local desktop session or minted keys. An adopt-mode account
+  only uses the disk session when it belongs to that account (matched by email or by the stored
+  token's claims), otherwise it uses its own stored token. Mints, the disk read cache, usage cache,
+  catalog cache and check-in state are keyed per account, so switching accounts in the QwenWork
+  desktop app no longer reflects another account's credits.
+
 ## 0.4.0 - 2026-12-25
 
 ### Added
